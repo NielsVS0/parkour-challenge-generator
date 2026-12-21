@@ -9,66 +9,212 @@
             font-family: Arial, sans-serif;
             text-align: center;
             padding: 20px;
+            max-width: 34rem;
+            margin: 0 auto;
+            line-height: 1.4;
+        }
+        .controls {
+            display: inline-grid;
+            gap: 0.8rem;
+            text-align: left;
+            margin: 0.5rem 0 1.2rem;
+        }
+        .controls label {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        input[type="checkbox"] { width: 1.2rem; height: 1.2rem; }
+        input[type="number"] { width: 3.5rem; font-size: 1rem; padding: 0.25rem; }
+        button {
+            font-size: 1.1rem;
+            padding: 0.7rem 1.4rem;
+            cursor: pointer;
         }
         .output {
             margin-top: 20px;
-            padding: 10px;
+            padding: 12px 16px;
             border: 1px solid #ccc;
+            border-radius: 6px;
             display: inline-block;
             text-align: left;
+            min-width: 16rem;
         }
+        .output:empty { display: none; }
+        .note { margin-top: 0.5rem; font-size: 0.9rem; color: #a0522d; }
     </style>
 </head>
 <body>
     <h1>Parkour Challenge Generator</h1>
-    <p> Constraints-driven creative parkour challenges based on random suggestion.</p>
-    <p> Combines a location with one or more moves and the possibility for additional constraints.</p>
-    <p> Only for covered FPPW spot at the moment. </p>
+    <p>Constraints-driven creative parkour challenges based on random suggestion.</p>
+    <p>Combines a location with one or more moves and the possibility for additional constraints.</p>
+    <p>Only for the FPPW spot at the moment.</p>
 
-    <label>
-        <input type="checkbox" id="wetCondition"> Covered locations only
-    </label><br><br>
-    <label>
-        <input type="checkbox" id="excludeConstraints"> Exclude Constraints
-    </label><br><br>
-    <label for="numMoves">Number ∈ [1, 5] of Moves:</label>
-    <input type="number" id="numMoves" min="1" max="5" value="1"><br><br>
-    <button onclick="generateChallenge()">Generate Suggestion</button>
-
-    <div class="output" id="output"></div>
+    <div class="controls">
+        <label><input type="checkbox" id="coveredOnly"> Covered locations only</label>
+        <label><input type="checkbox" id="allowRepeats" checked> Allow repeated moves</label>
+        <label>Number of moves (1–5) <input type="number" id="numMoves" min="1" max="5" value="1"></label>
+        <label>Number of constraints (0–3) <input type="number" id="numConstraints" min="0" max="3" value="1"></label>
+    </div>
+    <br>
+    <button id="generate">Generate Suggestion</button>
+    <br>
+    <div class="output" id="output" aria-live="polite"></div>
 
     <script>
-        const dryLocations = ["Short stairs", "picnic tables", "wide stairs", "U staircase", "concrete walls", "rails"];
-        const coveredLocations = ["Short stairs", "picnic tables", "wide stairs", "U staircase"];
-        const constraints = ["use two limbs", "move sideways", "backwards", "use three limbs", "add rotation", "go up", "go down", "zero airtime", "direction change", "under", "over", "airtime", "plyometric connections"];
-        const moves = ["Vault", "Land on _", "Land on |", "Jump", "Climb", "Roll", "Swing", "Slide", "Balance", "Stick"]; // no swings in psycho add swing later
+        // =====================================================================
+        // DATA — edit these lists to change what can be generated.
+        // =====================================================================
 
-        function getRandomItem(list) {
+        const LOCATIONS = [
+            { name: "red brick stairs",   covered: true  },
+            { name: "Picnic tables",  covered: true  },
+            { name: "Wide stairs",    covered: true  },
+            { name: "U staircase",    covered: true  },
+            { name: "Dunantlaan street stairs", covered: false },
+            { name: "Rails",          covered: false },
+        ];
+
+        // onlyAt: the move needs a feature that only these locations have.
+        const MOVES = [
+            { name: "Vault" },
+            { name: "Land on _" },
+            { name: "Land on |" },
+            { name: "take off |"},
+            { name: "Jump" },
+            { name: "Climb" },
+            { name: "Roll" },
+            { name: "Swing" },  // no swings in psycho add swing later
+            { name: "Slide" },
+            { name: "Balance" },
+            { name: "Stick" },
+        ];
+
+        // minMoves:     only makes sense with at least this many moves
+        // excludeMoves: cannot be combined with these moves
+        // onlyAt:       only possible at these locations
+        const CONSTRAINTS = [
+            { name: "use two limbs" },
+            { name: "use three limbs" },
+            { name: "move sideways" },
+            { name: "backwards" },
+            { name: "add rotation" },
+            { name: "go up" },
+            { name: "go down" },
+            { name: "zero airtime" },
+            { name: "airtime" },
+            { name: "direction change" },
+            { name: "under" },
+            { name: "over" },
+            { name: "plyometric connections", minMoves: 2 },
+            { name: "floor is lava",minMoves: 2}
+        ];
+
+        // Pairs of constraints that cannot be drawn together (order doesn't matter),
+        // e.g. ["go up", "go down"]. Empty for now.
+        const CONFLICTING_CONSTRAINTS = [];
+
+        // =====================================================================
+        // LOGIC
+        // =====================================================================
+
+        function pick(list) {
             return list[Math.floor(Math.random() * list.length)];
         }
 
-        function generateChallenge() {
-            const excludeConstraints = document.getElementById("excludeConstraints").checked;
-            const wetCondition = document.getElementById("wetCondition").checked;
-            const numMoves = parseInt(document.getElementById("numMoves").value, 6);
+        // Fisher–Yates shuffle (returns a copy)
+        function shuffled(list) {
+            const a = [...list];
+            for (let i = a.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [a[i], a[j]] = [a[j], a[i]];
+            }
+            return a;
+        }
 
-            const locations = wetCondition ? coveredLocations : dryLocations;
+        function allowedAt(item, location) {
+            return !item.onlyAt || item.onlyAt.includes(location.name);
+        }
 
-            const randomLocation = getRandomItem(locations);
-            const randomConstraint = excludeConstraints ? null : getRandomItem(constraints);
-            let randomMoves = [];
+        function inConflict(a, b) {
+            return CONFLICTING_CONSTRAINTS.some(
+                ([x, y]) => (x === a && y === b) || (x === b && y === a)
+            );
+        }
 
-            for (let i = 0; i < numMoves; i++) {
-                randomMoves.push(getRandomItem(moves));
+        // Builds one challenge. Filters before drawing, so it never loops or fails.
+        function makeChallenge({ coveredOnly, allowRepeats, numMoves, numConstraints }) {
+            // 1. Location
+            const location = pick(LOCATIONS.filter(l => !coveredOnly || l.covered));
+
+            // 2. Constraints that fit the location and the number of moves, without clashing
+            const constraints = [];
+            for (const c of shuffled(CONSTRAINTS)) {
+                if (constraints.length === numConstraints) break;
+                if (!allowedAt(c, location)) continue;
+                if ((c.minMoves || 1) > numMoves) continue;
+                if (constraints.some(other => inConflict(c.name, other.name))) continue;
+                constraints.push(c);
             }
 
-            const outputDiv = document.getElementById("output");
-            outputDiv.innerHTML = `
-                <strong>Location:</strong> ${randomLocation}<br>
-                ${randomConstraint ? `<strong>Constraint:</strong> ${randomConstraint}<br>` : ""}
-                <strong>Moves:</strong> ${randomMoves.join(", ")}
+            // 3. Moves that fit the location and every chosen constraint
+            const excluded = new Set(constraints.flatMap(c => c.excludeMoves || []));
+            const pool = MOVES
+                .filter(m => allowedAt(m, location) && !excluded.has(m.name))
+                .map(m => m.name);
+
+            let moves = [];
+            let note = "";
+            if (pool.length === 0) {
+                note = "No moves fit this combination. Check the rules in the code.";
+            } else if (allowRepeats) {
+                moves = Array.from({ length: numMoves }, () => pick(pool));
+            } else {
+                moves = shuffled(pool).slice(0, numMoves);
+                if (moves.length < numMoves) {
+                    note = "Not enough compatible moves, so some repeat.";
+                    while (moves.length < numMoves) moves.push(pick(pool));
+                }
+            }
+
+            return {
+                location: location.name,
+                constraints: constraints.map(c => c.name),
+                moves,
+                note,
+            };
+        }
+
+        // Reads a number field, falls back to its default, clamps it and shows the clamped value.
+        function readInt(id, min, max) {
+            const el = document.getElementById(id);
+            let v = parseInt(el.value, 10);
+            if (Number.isNaN(v)) v = parseInt(el.defaultValue, 10);
+            v = Math.min(max, Math.max(min, v));
+            el.value = v;
+            return v;
+        }
+
+        function generateChallenge() {
+            const challenge = makeChallenge({
+                coveredOnly:    document.getElementById("coveredOnly").checked,
+                allowRepeats:   document.getElementById("allowRepeats").checked,
+                numMoves:       readInt("numMoves", 1, 5),
+                numConstraints: readInt("numConstraints", 0, 3),
+            });
+
+            const { location, constraints, moves, note } = challenge;
+            document.getElementById("output").innerHTML = `
+                <strong>Location:</strong> ${location}<br>
+                ${constraints.length
+                    ? `<strong>${constraints.length > 1 ? "Constraints" : "Constraint"}:</strong> ${constraints.join(", ")}<br>`
+                    : ""}
+                <strong>${moves.length > 1 ? "Moves" : "Move"}:</strong> ${moves.join(", ")}
+                ${note ? `<div class="note">${note}</div>` : ""}
             `;
         }
+
+        document.getElementById("generate").addEventListener("click", generateChallenge);
     </script>
 </body>
 </html>
