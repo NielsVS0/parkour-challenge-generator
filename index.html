@@ -22,7 +22,7 @@
 <body>
     <h1>Parkour Challenge Generator</h1>
     <p> Constraints-driven creative parkour challenges based on random suggestion.</p>
-    <p>Combines a location with one or more moves and the possibility for additional constraints.</p>
+    <p> Combines a location with one or more moves and the possibility for additional constraints.</p>
     <p> Only for covered FPPW spot at the moment. </p>
 
     <label>
@@ -40,8 +40,8 @@
     <script>
         const dryLocations = ["Short stairs", "picnic tables", "wide stairs", "U staircase", "concrete walls", "rails"];
         const coveredLocations = ["Short stairs", "picnic tables", "wide stairs", "U staircase"];
-        const constraints = ["use two limbs", "move sideways", "backwards", "use three limbs", "add rotation", "go up", "go down", "zero airtime", "direction change", "under", "over", "airtime"];
-        const moves = ["Vault", "Land on _", "Land on |", "Jump", "Climb", "Roll", "Swing", "slide", "balance"]; // no swings in psycho add swing later
+        const constraints = ["use two limbs", "move sideways", "backwards", "use three limbs", "add rotation", "go up", "go down", "zero airtime", "direction change", "under", "over", "airtime", "plyometric connections"];
+        const moves = ["Vault", "Land on _", "Land on |", "Jump", "Climb", "Roll", "Swing", "Slide", "Balance", "Stick"]; // no swings in psycho add swing later
 
         function getRandomItem(list) {
             return list[Math.floor(Math.random() * list.length)];
